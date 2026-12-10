@@ -4,7 +4,7 @@
   ros2 launch trc_bringup navigation.launch.py waypoints:="10,0; 10,5"                 # map 座標のウェイポイント
 
 先に sensors.launch.py（GNSS・取付位置）、LiDAR のドライバ、lidar_odometry.launch.py、
-localization.launch.py、trc_drive の command.launch.py（駆動指令の選択）、trc_mcu_bridge の mcu_bridge.launch.py を起動しておく。
+localization.launch.py、trc_drive の command.launch.py（駆動指令の選択）、trc_wheel の wheel.launch.py を起動しておく。
 速度指令は走行計画・追従（経路計画 → 安全停止）が /cmd_vel_auto に出す（AUTO のときに駆動指令の選択が /cmd_vel へ通す）。
 
 trc_bringup は各機能の launch を組み合わせるだけ（中のノード・トピックは各機能の launch が持つ）。

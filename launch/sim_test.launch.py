@@ -15,29 +15,29 @@
     scripted_driver   : 決まった道筋の速度指令を出す（直進 12 秒 → 左に曲がり続ける）（driver:=script）
   - safety_stop       : 前方に障害物があれば前進を止める（trc_navigation、safety:=false で通り抜ける）→ /cmd_vel_auto
   - drive_mode・cmd_selector : 走行モード（initial_mode、既定 auto）に応じて /cmd_vel_auto を /cmd_vel に通す
-  - base_driver       : MCU ブリッジ（trc_mcu_bridge）。/cmd_vel → 左右の車輪の指令（/wheel/command）、エンコーダ → 車輪オドメトリ（drive:=wheels、既定）
+  - base_driver       : MCU ブリッジ（trc_wheel）。/cmd_vel → 左右の車輪の指令（/wheel/command）、エンコーダ → 車輪オドメトリ（drive:=wheels、既定）
   - fake_sensors_node : 車輪の指令で動き（マイコンの代わり。エンコーダ・電流・電圧・緊急停止も返す）、
                         仮想フィールドの点群（/unilidar/cloud）・IMU・GNSS を出す
-  - KISS-ICP          : 点群から LiDAR オドメトリ（/kiss/odometry）を作る
+  - KISS-ICP          : 点群から LiDAR オドメトリ（/localization/kiss/odometry）を作る
   - 位置推定一式       : 取付位置の TF + 2段の EKF + 向きの初期化（+ 制御履歴）
   - 障害物検出         : 点群から地面を除いて障害物を見つける（obstacles:=false で止める）
 
 結果の見方:
-  /gps/filtered（推定位置）と /fake/truth（本当の位置）を比べる
+  /localization/gps/filtered（推定位置）と /sim/truth（本当の位置）を比べる
 
 画面で見る（foxglove:=true、既定）:
   foxglove_bridge（WebSocket、ポート 8765）を起動する。Mac のブラウザで Foxglove を開いてつなぐ
   （手順は docs/setup-native.md の「シミュレーションを画面で見る」）
   表示用に次のトピックも出す:
-    /fake/world          仮想フィールド全体（map 座標）
-    /fake/truth_path     本当の道筋
-    /localization/path   推定した道筋（/odometry/global から）
-    /gnss/path           GNSS の測定点（/odometry/gps から）
-    /fake/position_error 推定位置の誤差 [m]
-    /obstacles/points    障害物とみなした点（base_link 座標）
-    /obstacles/ground    地面とみなした点
-    /obstacles/corridor  前方の帯（緑：空いている／赤：止まるべき）
-    /obstacles/front_distance  前方の障害物までの距離 [m]
+    /sim/world          仮想フィールド全体（map 座標）
+    /sim/truth_path     本当の道筋
+    /sim/localization_path   推定した道筋（/localization/odometry/global から）
+    /sim/gnss_path           GNSS の測定点（/localization/odometry/gps から）
+    /sim/position_error 推定位置の誤差 [m]
+    /perception/obstacles/points    障害物とみなした点（base_link 座標）
+    /perception/obstacles/ground    地面とみなした点
+    /perception/obstacles/corridor  前方の帯（緑：空いている／赤：止まるべき）
+    /perception/obstacles/front_distance  前方の障害物までの距離 [m]
 """
 
 from launch import LaunchDescription
@@ -53,7 +53,7 @@ def generate_launch_description():
     # 安全停止を使う = 障害物検出も安全停止も true
     use_safety = PythonExpression(["'", LaunchConfiguration('obstacles'), "'.lower() == 'true' and '",
                                    LaunchConfiguration('safety'), "'.lower() == 'true'"])
-    cmd_topic = PythonExpression(["'/cmd_vel_nav' if (", use_safety, ") else '/cmd_vel_auto'"])
+    cmd_topic = PythonExpression(["'/navigation/cmd_vel_nav' if (", use_safety, ") else '/cmd_vel_auto'"])
     return LaunchDescription([
         DeclareLaunchArgument('heading_deg', default_value='90.0',
                               description='にせのローバーのスタートの向き（東から反時計回り）'),
@@ -125,7 +125,7 @@ def generate_launch_description():
         IncludeLaunchDescription(
             PathJoinSubstitution([FindPackageShare('trc_bringup'), 'launch', 'localization.launch.py']),
             launch_arguments={
-                'lidar_odom_topic': '/kiss/odometry',
+                'lidar_odom_topic': '/localization/kiss/odometry',
                 'log_history': LaunchConfiguration('log_history'),
                 'yaw_rate_source': LaunchConfiguration('yaw_rate_source'),
             }.items(),
@@ -144,7 +144,7 @@ def generate_launch_description():
         GroupAction(scoped=True, condition=IfCondition(PythonExpression(
                 ["'", LaunchConfiguration('drive'), "' == 'wheels'"])), actions=[
             IncludeLaunchDescription(
-                PathJoinSubstitution([FindPackageShare('trc_mcu_bridge'), 'launch', 'mcu_bridge.launch.py']),
+                PathJoinSubstitution([FindPackageShare('trc_wheel'), 'launch', 'wheel.launch.py']),
                 launch_arguments={'freeze_at': LaunchConfiguration('driver_freeze')}.items(),
             ),
         ]),
@@ -157,12 +157,12 @@ def generate_launch_description():
         # 表示用：道筋と誤差
         Node(
             package='trc_sim', executable='path_publisher_node', name='localization_path',
-            remappings=[('odometry', '/odometry/global'), ('path', '/localization/path')],
+            remappings=[('odometry', '/localization/odometry/global'), ('path', '/sim/localization_path')],
         ),
         Node(
             package='trc_sim', executable='path_publisher_node', name='gnss_path',
             parameters=[{'min_distance': 0.0}],
-            remappings=[('odometry', '/odometry/gps'), ('path', '/gnss/path')],
+            remappings=[('odometry', '/localization/odometry/gps'), ('path', '/sim/gnss_path')],
         ),
         Node(package='trc_sim', executable='position_error_node', name='position_error'),
         Node(
@@ -173,7 +173,7 @@ def generate_launch_description():
         # TF（取付位置）と KISS-ICP がそろってから、にせのセンサを動かし始める
         TimerAction(period=3.0, actions=[
             # 運転手：planner（目標へ向かって障害物をよける）か script（決まった道筋）。
-            # 安全停止を使うときは /cmd_vel_nav に出し、safety_stop（trc_navigation）を通して /cmd_vel_auto へ
+            # 安全停止を使うときは /navigation/cmd_vel_nav に出し、safety_stop（trc_navigation）を通して /cmd_vel_auto へ
             # mission を指定したときは、ウェイポイントは mission_node から受け取る（trc_navigation の launch が決める）
             GroupAction(scoped=True, condition=IfCondition(PythonExpression(
                     ["'", LaunchConfiguration('driver'), "' == 'planner'"])), actions=[

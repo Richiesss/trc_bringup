@@ -21,7 +21,7 @@ def generate_launch_description():
     use_sim_time = LaunchConfiguration('use_sim_time')
     return LaunchDescription([
         DeclareLaunchArgument('use_sim_time', default_value='false'),
-        DeclareLaunchArgument('lidar_odom_topic', default_value='/lidar/odom'),
+        DeclareLaunchArgument('lidar_odom_topic', default_value='/localization/lidar/odom'),
         DeclareLaunchArgument('log_history', default_value='false',
                               description='true で制御履歴を ~/trc2027/logs に記録する'),
         DeclareLaunchArgument('yaw_rate_source', default_value='imu',
