@@ -1,11 +1,11 @@
-"""実機で走る：障害物検出 + 安全停止（trc_perception）+ 経路計画（+ 自律ミッション、trc_navigation）。
+"""実機で走る：周辺認識（障害物検出、trc_perception）+ 走行計画・追従（経路計画・安全停止・自律ミッション、trc_navigation）。
 
   ros2 launch trc_bringup navigation.launch.py mission:=~/trc2027/missions/day1.yaml   # 緯度・経度のミッション
   ros2 launch trc_bringup navigation.launch.py waypoints:="10,0; 10,5"                 # map 座標のウェイポイント
 
 先に sensors.launch.py（GNSS・取付位置）、LiDAR のドライバ、lidar_odometry.launch.py、
-localization.launch.py、trc_drive の command.launch.py（駆動指令の選択）を起動しておく。
-速度指令は /cmd_vel_nav → 安全停止 → /cmd_vel_auto に出る（AUTO のときに駆動指令の選択が /cmd_vel へ通す）。
+localization.launch.py、trc_drive の command.launch.py（駆動指令の選択）、trc_mcu_bridge の mcu_bridge.launch.py を起動しておく。
+速度指令は走行計画・追従（経路計画 → 安全停止）が /cmd_vel_auto に出す（AUTO のときに駆動指令の選択が /cmd_vel へ通す）。
 
 trc_bringup は各機能の launch を組み合わせるだけ（中のノード・トピックは各機能の launch が持つ）。
 """
@@ -26,7 +26,7 @@ def generate_launch_description():
         DeclareLaunchArgument('cloud_topic', default_value='/unilidar/cloud'),
         IncludeLaunchDescription(
             PathJoinSubstitution([FindPackageShare('trc_perception'), 'launch', 'perception.launch.py']),
-            launch_arguments={'safety': 'true', 'cloud_topic': LaunchConfiguration('cloud_topic')}.items(),
+            launch_arguments={'cloud_topic': LaunchConfiguration('cloud_topic')}.items(),
         ),
         IncludeLaunchDescription(
             PathJoinSubstitution([FindPackageShare('trc_navigation'), 'launch', 'navigation.launch.py']),

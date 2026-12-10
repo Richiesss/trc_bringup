@@ -42,7 +42,7 @@ def generate_launch_description():
             }.items(),
         ),
         Node(
-            package='trc_logging', executable='telemetry_node', name='telemetry',
+            package='trc_telemetry', executable='telemetry_node', name='telemetry',
             parameters=[{'use_sim_time': use_sim_time}],
         ),
         Node(
