@@ -12,7 +12,6 @@
   <exec_depend>launch</exec_depend>
   <exec_depend>launch_ros</exec_depend>
   <exec_depend>trc_description</exec_depend>
-  <exec_depend>trc_gnss</exec_depend>
   <exec_depend>trc_localization</exec_depend>
   <exec_depend>trc_logging</exec_depend>
   <exec_depend>trc_perception</exec_depend>
