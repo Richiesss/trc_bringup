@@ -13,9 +13,9 @@
 起動するもの:
   - local_planner     : 目標（waypoints）へ向かって、障害物をよけながら進む速度指令を出す（driver:=planner、既定）
     scripted_driver   : 決まった道筋の速度指令を出す（直進 12 秒 → 左に曲がり続ける）（driver:=script）
-  - safety_stop       : 前方に障害物があれば前進を止める（safety:=false で通り抜ける）→ /cmd_vel_auto
+  - safety_stop       : 前方に障害物があれば前進を止める（trc_navigation、safety:=false で通り抜ける）→ /cmd_vel_auto
   - drive_mode・cmd_selector : 走行モード（initial_mode、既定 auto）に応じて /cmd_vel_auto を /cmd_vel に通す
-  - base_driver       : /cmd_vel → 左右の車輪の指令（/wheel/command）、エンコーダ → 車輪オドメトリ（drive:=wheels、既定）
+  - base_driver       : MCU ブリッジ（trc_mcu_bridge）。/cmd_vel → 左右の車輪の指令（/wheel/command）、エンコーダ → 車輪オドメトリ（drive:=wheels、既定）
   - fake_sensors_node : 車輪の指令で動き（マイコンの代わり。エンコーダ・電流・電圧・緊急停止も返す）、
                         仮想フィールドの点群（/unilidar/cloud）・IMU・GNSS を出す
   - KISS-ICP          : 点群から LiDAR オドメトリ（/kiss/odometry）を作る
@@ -140,11 +140,11 @@ def generate_launch_description():
                 launch_arguments={'initial_mode': LaunchConfiguration('initial_mode'), 'joy': 'false'}.items(),
             ),
         ]),
-        # Jetson 側の駆動：/cmd_vel → 左右の車輪の指令（/wheel/command）、エンコーダ → 車輪オドメトリ（/wheel/odometry）
+        # MCU ブリッジ（Jetson 側）：/cmd_vel → 左右の車輪の指令（/wheel/command）、エンコーダ → 車輪オドメトリ（/wheel/odometry）
         GroupAction(scoped=True, condition=IfCondition(PythonExpression(
                 ["'", LaunchConfiguration('drive'), "' == 'wheels'"])), actions=[
             IncludeLaunchDescription(
-                PathJoinSubstitution([FindPackageShare('trc_drive'), 'launch', 'drive.launch.py']),
+                PathJoinSubstitution([FindPackageShare('trc_mcu_bridge'), 'launch', 'mcu_bridge.launch.py']),
                 launch_arguments={'freeze_at': LaunchConfiguration('driver_freeze')}.items(),
             ),
         ]),
@@ -152,7 +152,6 @@ def generate_launch_description():
         GroupAction(scoped=True, condition=IfCondition(LaunchConfiguration('obstacles')), actions=[
             IncludeLaunchDescription(
                 PathJoinSubstitution([FindPackageShare('trc_perception'), 'launch', 'perception.launch.py']),
-                launch_arguments={'safety': use_safety}.items(),
             ),
         ]),
         # 表示用：道筋と誤差
@@ -174,7 +173,7 @@ def generate_launch_description():
         # TF（取付位置）と KISS-ICP がそろってから、にせのセンサを動かし始める
         TimerAction(period=3.0, actions=[
             # 運転手：planner（目標へ向かって障害物をよける）か script（決まった道筋）。
-            # 安全停止を使うときは /cmd_vel_nav に出し、safety_stop を通して /cmd_vel_auto へ
+            # 安全停止を使うときは /cmd_vel_nav に出し、safety_stop（trc_navigation）を通して /cmd_vel_auto へ
             # mission を指定したときは、ウェイポイントは mission_node から受け取る（trc_navigation の launch が決める）
             GroupAction(scoped=True, condition=IfCondition(PythonExpression(
                     ["'", LaunchConfiguration('driver'), "' == 'planner'"])), actions=[
@@ -182,7 +181,14 @@ def generate_launch_description():
                     PathJoinSubstitution([FindPackageShare('trc_navigation'), 'launch', 'navigation.launch.py']),
                     launch_arguments={'mission': LaunchConfiguration('mission'),
                                       'waypoints': LaunchConfiguration('waypoints'),
-                                      'cmd_out': cmd_topic}.items(),
+                                      'safety': use_safety}.items(),
+                ),
+            ]),
+            # 決まった道筋で走るときも、安全停止だけは通す
+            GroupAction(scoped=True, condition=IfCondition(PythonExpression(
+                    ["'", LaunchConfiguration('driver'), "' == 'script' and (", use_safety, ")"])), actions=[
+                IncludeLaunchDescription(
+                    PathJoinSubstitution([FindPackageShare('trc_navigation'), 'launch', 'safety.launch.py']),
                 ),
             ]),
             Node(
